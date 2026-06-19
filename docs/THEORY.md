@@ -171,9 +171,43 @@ jest znikoma.
 
 ---
 
-## 8. Wentylator kanałowy (EDF)
+## 8. Analiza osiągów — metoda elementu łopaty (BEM)
 
-### 8.1. Ciąg i zysk kanału
+Po zaprojektowaniu geometrii liczymy jej osiągi metodą **Blade Element
+Momentum**: łopatę dzielimy na pierścieniowe elementy, dla każdego godzimy siły
+z elementu profilu z bilansem pędu (osiowego i obwodowego).
+
+**Charakterystyki profilu (polar).**  Prosty model:
+`Cl = Clα·(α − α₀)` z miękkim nasyceniem do `Cl_max` (przeciągnięcie),
+`Cd = Cd₀ + k·(Cl − Cl_opt)²`.  Kąt zerowego nośnego `α₀` szacujemy z krzywizny
+profilu (cienka teoria), a `Cd₀` z grubości i liczby Reynoldsa.
+
+**Iteracja BEM** (w locie, `V > 0`), z czynnikami indukcji osiowej `a` i
+obwodowej `a'`:
+
+```
+φ = atan2( V(1+a), Ωr(1−a') )          # kąt napływu
+α = β − φ                               # kąt natarcia
+Cn = Cl cosφ − Cd sinφ ;  Ct = Cl sinφ + Cd cosφ
+a  = 1 / ( 4F sin²φ /(σ'·Cn) − 1 )
+a' = 1 / ( 4F sinφcosφ/(σ'·Ct) + 1 )
+```
+
+gdzie `σ' = B·c/(2πr)` to lokalne wypełnienie, a `F` — czynnik strat
+końcówki/nasady Prandtla.  Po zbieżności całkujemy ciąg i moment po promieniu,
+otrzymując `T`, `Q`, `P = ΩQ` oraz współczynniki `C_T`, `C_P` i sprawność
+`η = J·C_T/C_P`.  Zawis/postój (`V = 0`) liczony jest osobno przez prędkość
+indukowaną (`dT = 4πr ρ v_i² F dr`).
+
+> Model jest „pierwszym przybliżeniem"; najmniej wiarygodny w okolicy `J → 0`
+> (przejście zawis↔lot) i przy silnym przeciągnięciu. Spójny z generatorem CAD
+> (te same rozkłady `c(r)`, `β(r)`).
+
+---
+
+## 9. Wentylator kanałowy (EDF)
+
+### 9.1. Ciąg i zysk kanału
 
 W postoju, z dyszą o polu wylotu `A_e`, z bilansu masy i energii:
 
@@ -194,7 +228,7 @@ T_kanał / T_otwarte ≈ (2 A_e / A_tarczy)^{1/3}      (typowo ~1.1–1.3)
 **Dysza zbieżna** (`exit_area_ratio = A_e/A_went < 1`) zwiększa `V_e` (lepiej do
 lotu z prędkością), kosztem niższego ciągu statycznego.
 
-### 8.2. Dobór liczby kierownic — teoria Tylera–Sofrina
+### 9.2. Dobór liczby kierownic — teoria Tylera–Sofrina
 
 Interakcja wirnik (B łopat) – stojan (V kierownic) generuje przy harmonicznych
 częstotliwości łopatkowej (BPF) **wirujące mody obwodowe** rzędu:
@@ -222,7 +256,7 @@ Zasady doboru V:
 `propgen` ocenia kandydatów (hałas/odcięcie + koszt-masa) i rekomenduje liczbę
 kierownic; zwykle `V` względnie pierwsze, w zakresie ~`B+1 … 2B`.
 
-### 8.3. Konwencje geometrii EDF
+### 9.3. Konwencje geometrii EDF
 
 * **Kanał** — bryła obrotowa: zaokrąglona warga wlotu (bellmouth), sekcja
   cylindryczna wokół wirnika (z luzem końcówki ~0.5–1% R) i dysza wylotowa.
@@ -233,7 +267,7 @@ kierownic; zwykle `V` względnie pierwsze, w zakresie ~`B+1 … 2B`.
 
 ---
 
-## 9. Literatura / dalsze materiały
+## 10. Literatura / dalsze materiały
 
 * Glauert H., *The Elements of Aerofoil and Airscrew Theory*.
 * McCormick B. W., *Aerodynamics, Aeronautics and Flight Mechanics*.

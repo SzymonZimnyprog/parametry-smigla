@@ -121,3 +121,17 @@ def test_edf_forced_stator_count():
     spec.stator.count = 8
     edf = EDF(spec).build()
     assert edf.stator_count == 8
+
+
+@slow
+@pytest.mark.slow
+def test_edf_mount_flange_builds():
+    from propgen.edf import EDF
+
+    spec = _edf_spec()
+    spec.duct.mount_flange = True
+    spec.duct.mount_bolt_count = 6
+    spec.duct.mount_bolt_diameter = 4
+    spec.duct.flange_width = 8
+    edf = EDF(spec).build()
+    assert edf.is_valid()

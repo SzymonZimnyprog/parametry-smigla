@@ -278,25 +278,18 @@ class Propeller:
         return path
 
     def export(self, path: str, fmt: str = "auto") -> List[str]:
-        """Eksportuje wg rozszerzenia lub ``fmt`` (``step``/``stl``/``both``)."""
+        """Eksportuje wg rozszerzenia lub ``fmt``.
+
+        ``fmt``: ``auto`` | ``both`` (STEP+STL) | ``step`` | ``stl`` | ``3mf`` |
+        ``amf`` | ``gltf`` | ``brep`` | ``vrml``.
+        """
+        if self.shape is None:
+            self.build()
         base, ext = os.path.splitext(path)
-        out = []
-        fmt = fmt.lower()
-        if fmt == "both":
-            out.append(self.export_step(base + ".step"))
-            out.append(self.export_stl(base + ".stl"))
-            return out
-        if fmt == "auto":
-            fmt = {".step": "step", ".stp": "step", ".stl": "stl"}.get(ext.lower(), "step")
-            if not ext:
-                path = base + ".step"
-        if fmt == "step":
-            out.append(self.export_step(path))
-        elif fmt == "stl":
-            out.append(self.export_stl(path))
-        else:
-            raise ValueError(f"Nieobsługiwany format: {fmt}")
-        return out
+        if fmt.lower() == "both":
+            return [geometry.export_shape(self.shape, base + ".step"),
+                    geometry.export_shape(self.shape, base + ".stl")]
+        return [geometry.export_shape(self.shape, path, fmt=fmt)]
 
     # ------------------------------------------------------------------ #
     def report(self) -> str:
@@ -304,6 +297,31 @@ class Propeller:
         from .report import geometry_report
 
         return geometry_report(self)
+
+    # ---------------- analiza osiągów (BEM) ---------------- #
+    def bem_model(self, n_stations: int = 24):
+        """Zwraca model BEM (:class:`propgen.bem.BladeElementModel`) tej łopaty."""
+        from .bem import BladeElementModel
+
+        return BladeElementModel(self.spec, n_stations=n_stations)
+
+    def analyze(self, rpm: float, speed_ms: float = 0.0, fluid=None, n_stations: int = 24):
+        """Analiza BEM w punkcie pracy (ciąg, moment, moc, sprawność)."""
+        return self.bem_model(n_stations).analyze(rpm, speed_ms, fluid)
+
+    def performance(self, rpm: float, j_max: float = 1.2, n_points: int = 13,
+                    fluid=None, n_stations: int = 24):
+        """Charakterystyka BEM w zakresie J (:class:`propgen.bem.BEMCurve`)."""
+        return self.bem_model(n_stations).sweep(rpm, j_max, n_points, fluid)
+
+    def plot_performance(self, rpm: float, path: str = "", j_max: float = 1.2,
+                         fluid=None) -> Optional[str]:
+        """Rysuje charakterystykę C_T/C_P/η w funkcji J (wymaga matplotlib)."""
+        from .bem import plot_curve
+
+        curve = self.performance(rpm, j_max=j_max, fluid=fluid)
+        return plot_curve(curve, path or f"{self.spec.name}_performance.png",
+                          title=f"{self.spec.name} @ {rpm:.0f} rpm")
 
     def plot_blade(self, path: str = "") -> Optional[str]:
         """Wykres obrysu, rozkładu kąta i grubości (wymaga matplotlib)."""

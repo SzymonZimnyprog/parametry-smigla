@@ -13,7 +13,8 @@ kanałowych (EDF).
 ## Co potrafi (najważniejsze)
 
 * 🌀 **Generuje bryłę STEP** (B-rep, OpenCASCADE/CadQuery) przez loftowanie
-  przekrojów profilowych — gotową do CAD/CAM/druku 3D. Eksport także do **STL**.
+  przekrojów profilowych — gotową do CAD/CAM/druku 3D. Eksport też do **STL,
+  3MF, AMF, BREP, VRML**.
 * 🧮 **Dobiera liczbę łopat** na podstawie fizyki (współczynnik mocy na łopatę
   `C_P/B`, obciążenie tarczy, prędkość/Mach końcówki, kawitacja, a dla turbin —
   wyróżnik szybkobieżności TSR) **oraz** heurystyk branżowych i priorytetów
@@ -25,6 +26,8 @@ kanałowych (EDF).
 * 📦 **Gotowe rozwiązania (presety)**: dron FPV, udźwigowy multirotor, model
   RC, śmigło UL/Rotax, paramotor, śmigło zaburtowe, turbina wiatrowa, wentylator
   HVAC oraz kompletne EDF 70/90/120 mm — każdy z punktem pracy i doborem łopat.
+* 📈 **Analiza osiągów (BEM)** — ciąg, moment, moc i sprawność wygenerowanej
+  łopaty w funkcji prędkości / `J` (charakterystyki `C_T`, `C_P`, `η`).
 * 🔧 **Pełna parametryzacja**: dowolny profil (NACA 4/5-cyfrowy, Clark-Y, pliki
   `.dat`), rozkłady cięciwy / skoku / grubości / rake / skew (stałe, liniowe,
   wielomianowe, eliptyczne, spline), mieszanie profili nasada→koniec, piasta z
@@ -177,6 +180,44 @@ center_body:
 
 ---
 
+## Analiza osiągów (BEM)
+
+Po zaprojektowaniu łopaty można policzyć jej **rzeczywiste osiągi** metodą
+elementu łopaty (Blade Element Momentum) — ciąg, moment, moc i sprawność w
+funkcji prędkości / współczynnika postępu `J`.  Analiza używa tych samych
+rozkładów cięciwy i kąta `β` co generator geometrii (spójność modelu).
+
+```bash
+# pełna charakterystyka C_T, C_P, η(J) + wykres
+python -m propgen analyze --preset rc_aircraft_11x7 --rpm 10000 --plot perf.png
+
+# pojedynczy punkt pracy (np. przelot)
+python -m propgen analyze -p ul_aircraft --rpm 2700 --speed 50
+
+# śmigło wodne w wodzie morskiej
+python -m propgen analyze -p marine_outboard --rpm 2500 --fluid seawater --j-max 1.0
+```
+
+```python
+from propgen import Propeller, presets
+
+prop = Propeller(presets.build_spec("rc_aircraft_11x7"))
+curve = prop.performance(rpm=10000, j_max=1.0)   # BEMCurve
+print(curve.table())
+print("η_max =", curve.best_efficiency().efficiency)
+prop.plot_performance(rpm=10000, path="perf.png")
+# pojedynczy punkt:
+pt = prop.analyze(rpm=10000, speed_ms=20)
+print(pt.thrust, "N,", pt.efficiency)
+```
+
+Model (charakterystyki profilu z krzywizny/grubości/Reynoldsa, iteracja BEM ze
+stratami Prandtla, osobny tryb zawisu) jest inżynierskim **pierwszym
+przybliżeniem** — najmniej wiarygodny w okolicy `J → 0`.  Szczegóły:
+[`docs/THEORY.md`](docs/THEORY.md).
+
+---
+
 ## Gotowe rozwiązania (presety)
 
 | Preset | Łopaty | Średnica | Zastosowanie | Opis |
@@ -287,9 +328,10 @@ propgen/
   selector.py       DOBÓR LICZBY ŁOPAT + KIEROWNIC EDF (rdzeń)
   presets.py        gotowe rozwiązania + integracja z doborem
   geometry.py       loft przekrojów, piasta, montaż, eksport (CadQuery)
-  duct.py           kanał, kierownice (stojan), kadłub centralny (EDF)
+  duct.py           kanał, kierownice (stojan), kadłub, kołnierz (EDF)
   propeller.py      klasa Propeller: budowa + eksport + raport + wykresy
   edf.py            klasa EDF: wirnik + kanał + stojan + kadłub
+  bem.py            analiza osiągów (Blade Element Momentum)
   report.py         raporty tekstowe
   cli.py            interfejs wiersza poleceń
 presets/            gotowe specyfikacje (YAML)

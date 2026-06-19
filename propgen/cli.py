@@ -197,6 +197,52 @@ def cmd_generate(args) -> int:
     return 0
 
 
+def cmd_analyze(args) -> int:
+    from .bem import BladeElementModel, plot_curve
+    from . import aero
+    from .parameters import PropellerSpec
+    from .presets import build_spec
+
+    if args.preset:
+        spec = build_spec(args.preset)
+    elif args.config:
+        spec = PropellerSpec.load(args.config)
+    else:
+        print("Podaj --preset NAZWA lub --config PLIK", file=sys.stderr)
+        return 2
+    _apply_overrides(spec, args)
+
+    fluid = aero.get_fluid(args.fluid) if args.fluid else aero.air_isa()
+    model = BladeElementModel(spec, n_stations=args.stations)
+    rpm = args.rpm
+
+    if args.speed is not None:
+        pt = model.analyze(rpm, args.speed, fluid)
+        print(f"Analiza BEM: {spec.name} @ {rpm:.0f} rpm, V={args.speed:.1f} m/s")
+        print(f"  Ciąg      : {pt.thrust:.2f} N ({pt.thrust/9.81:.2f} kgf)")
+        print(f"  Moment    : {pt.torque:.3f} N·m")
+        print(f"  Moc       : {pt.power:.1f} W")
+        print(f"  J / C_T / C_P : {pt.J:.3f} / {pt.ct:.4f} / {pt.cp:.4f}")
+        print(f"  Sprawność η: {pt.efficiency:.3f}")
+        return 0
+
+    curve = model.sweep(rpm, j_max=args.j_max, n_points=args.points, fluid=fluid)
+    print(f"Charakterystyka BEM: {spec.name} @ {rpm:.0f} rpm")
+    print(curve.table())
+    be = curve.best_efficiency()
+    if be:
+        print(f"\n  η_max = {be.efficiency:.3f} przy J = {be.J:.2f} "
+              f"(V = {be.V:.1f} m/s, T = {be.thrust:.1f} N)")
+    print(f"  Ciąg statyczny (J=0): {curve.points[0].thrust:.1f} N "
+          f"({curve.points[0].thrust/9.81:.2f} kgf)")
+    if args.plot:
+        png = plot_curve(curve, args.plot if isinstance(args.plot, str) else "",
+                         title=f"{spec.name} @ {rpm:.0f} rpm")
+        if png:
+            print(f"  wykres: {png}")
+    return 0
+
+
 def cmd_stator(args) -> int:
     from . import aero
     from .selector import select_stator_count
@@ -317,7 +363,8 @@ def build_parser() -> argparse.ArgumentParser:
     src.add_argument("--config", "-c", help="plik specyfikacji YAML/JSON")
     sp.add_argument("--out", "-o", help="plik wyjściowy (domyślnie <nazwa>.step)")
     sp.add_argument("--format", "-f", default="auto",
-                    choices=["auto", "step", "stl", "both"], help="format eksportu")
+                    choices=["auto", "step", "stl", "both", "3mf", "amf", "brep", "vrml"],
+                    help="format eksportu")
     sp.add_argument("--auto-blades", action="store_true",
                     help="dobierz liczbę łopat selektorem (tylko --preset)")
     sp.add_argument("--priority", default="balanced", help="priorytet doboru łopat")
@@ -329,6 +376,21 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--verbose", "-v", action="store_true")
     _add_overrides(sp)
     sp.set_defaults(func=cmd_generate)
+
+    # analyze (charakterystyka BEM)
+    sp = sub.add_parser("analyze", help="analiza osiągów (BEM): ciąg/moc/sprawność")
+    src = sp.add_argument_group("źródło")
+    src.add_argument("--preset", "-p", help="nazwa presetu")
+    src.add_argument("--config", "-c", help="plik specyfikacji YAML/JSON")
+    sp.add_argument("--rpm", type=float, required=True, help="obroty [obr/min]")
+    sp.add_argument("--speed", type=float, help="prędkość lotu [m/s] (pojedynczy punkt)")
+    sp.add_argument("--j-max", type=float, default=1.2, help="maks. J w charakterystyce")
+    sp.add_argument("--points", type=int, default=13, help="liczba punktów charakterystyki")
+    sp.add_argument("--stations", type=int, default=24, help="liczba przekrojów BEM")
+    sp.add_argument("--fluid", help="air|water|seawater (domyślnie air)")
+    sp.add_argument("--plot", nargs="?", const=True, help="zapisz wykres charakterystyki (PNG)")
+    _add_overrides(sp)
+    sp.set_defaults(func=cmd_analyze)
 
     # stator (dobór liczby kierownic EDF)
     sp = sub.add_parser("stator", help="dobór liczby kierownic stojana (EDF)")
@@ -349,7 +411,8 @@ def build_parser() -> argparse.ArgumentParser:
     src.add_argument("--config", "-c", help="plik specyfikacji YAML/JSON")
     sp.add_argument("--out", "-o", help="plik wyjściowy (domyślnie <nazwa>.step)")
     sp.add_argument("--format", "-f", default="auto",
-                    choices=["auto", "step", "stl", "both"], help="format eksportu")
+                    choices=["auto", "step", "stl", "both", "3mf", "amf", "brep", "vrml"],
+                    help="format eksportu")
     sp.add_argument("--auto-blades", action="store_true",
                     help="dobierz liczbę łopat wirnika selektorem")
     sp.add_argument("--priority", default="balanced", help="priorytet doboru")

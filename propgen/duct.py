@@ -222,3 +222,28 @@ def make_stator_stage(vane, count: int):
     """Powiela kierownicę wokół osi Z na ``count`` pozycji."""
     geometry.require_cadquery()
     return geometry.pattern_blades(vane, count)
+
+
+def make_mount_flange(inner_radius: float, outer_radius: float, z_center: float,
+                      thickness: float, bolt_count: int = 0, bolt_diameter: float = 0.0):
+    """Buduje pierścieniowy kołnierz montażowy (z otworami na śruby).
+
+    Pierścień obrotowy od ``inner_radius`` do ``outer_radius``, o grubości
+    ``thickness``, wyśrodkowany na ``z_center``; opcjonalne otwory na śruby na
+    okręgu w połowie szerokości kołnierza.
+    """
+    geometry.require_cadquery()
+    import cadquery as cq
+
+    ring = (cq.Workplane("XY").workplane(offset=z_center)
+            .circle(outer_radius).circle(inner_radius)
+            .extrude(thickness, both=True).val())
+    if bolt_count and bolt_count > 0 and bolt_diameter > 0:
+        bcr = 0.5 * (inner_radius + outer_radius)
+        for i in range(bolt_count):
+            ang = 2 * math.pi * i / bolt_count
+            hole = Solid.makeCylinder(bolt_diameter / 2.0, thickness * 4)
+            hole = hole.translate(Vector(bcr * math.cos(ang), bcr * math.sin(ang),
+                                         z_center - thickness * 2))
+            ring = ring.cut(hole)
+    return ring

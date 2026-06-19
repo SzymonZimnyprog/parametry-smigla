@@ -84,3 +84,20 @@ def test_left_hand_builds():
     spec.hand = "left"
     prop = Propeller(spec).build()
     assert prop.is_valid()
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("fmt", ["3mf", "amf", "brep", "vrml"])
+def test_export_extra_formats(tmp_path, fmt):
+    from propgen.propeller import Propeller
+
+    prop = Propeller(_small_spec(2)).build()
+    out = tmp_path / f"p.{fmt}"
+    prop.export(str(out), fmt=fmt)
+    assert out.exists() and out.stat().st_size > 100
+
+
+def test_export_formats_map():
+    assert "step" in geometry.EXPORT_FORMATS
+    assert "3mf" in geometry.EXPORT_FORMATS
+    assert geometry.EXPORT_FORMATS["3mf"] == "3MF"

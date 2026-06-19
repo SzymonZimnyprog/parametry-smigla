@@ -192,6 +192,13 @@ class DuctSpec:
     exit_length: float = 0.0          # długość części wylotowej (za wirnikiem); 0 => auto
     exit_area_ratio: float = 0.90     # A_wylot / A_wentylatora (dysza zbieżna <1)
     n_profile: int = 64               # gładkość konturu obrotu
+    # kołnierz montażowy (do mocowania jednostki EDF w kadłubie/gondoli)
+    mount_flange: bool = False
+    flange_width: float = 0.0         # wysunięcie promieniowe poza ściankę; 0 => auto
+    flange_thickness: float = 0.0     # grubość kołnierza (osiowo); 0 => auto
+    flange_z: float = 0.0             # położenie osiowe; 0 => przy wylocie
+    mount_bolt_count: int = 0
+    mount_bolt_diameter: float = 0.0
     auto_clearance_frac: float = 0.006
     auto_wall_frac: float = 0.06      # grubość ścianki = frac * R
     auto_inlet_frac: float = 0.45     # długość wlotu = frac * R

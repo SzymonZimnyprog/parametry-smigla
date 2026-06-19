@@ -140,6 +140,22 @@ class EDF:
         if verbose:
             print(f"[edf] kanał gotowy (r_wylot={self.r_exit_mm:.1f} mm)")
 
+        # --- kołnierz montażowy (opcjonalny) ---
+        if s.duct.mount_flange:
+            fw = (s.duct.flange_width * gp["scale"]) or gp["wall"] * 1.6
+            ft = (s.duct.flange_thickness * gp["scale"]) or gp["wall"] * 0.8
+            fz = s.duct.flange_z * gp["scale"]   # 0 => płaszczyzna wirnika
+            inner = gp["r_fan"] + gp["wall"] * 0.4
+            flange = duct_mod.make_mount_flange(
+                inner, gp["r_fan"] + gp["wall"] + fw, fz, ft,
+                s.duct.mount_bolt_count, s.duct.mount_bolt_diameter * gp["scale"])
+            try:
+                self.duct = self.duct.fuse(flange)
+                if verbose:
+                    print("[edf] kołnierz montażowy dodany")
+            except Exception:
+                pass
+
         # --- kadłub centralny ---
         cb = s.center_body
         has_spinner = bool(s.hub.spinner)
@@ -243,15 +259,13 @@ class EDF:
         return path
 
     def export(self, path: str, fmt: str = "auto") -> List[str]:
+        if self.shape is None:
+            self.build()
         base, ext = os.path.splitext(path)
-        fmt = fmt.lower()
-        if fmt == "both":
-            return [self.export_step(base + ".step"), self.export_stl(base + ".stl")]
-        if fmt == "auto":
-            fmt = {".stl": "stl"}.get(ext.lower(), "step")
-            if not ext:
-                path = base + ".step"
-        return [self.export_stl(path) if fmt == "stl" else self.export_step(path)]
+        if fmt.lower() == "both":
+            return [geometry.export_shape(self.shape, base + ".step"),
+                    geometry.export_shape(self.shape, base + ".stl")]
+        return [geometry.export_shape(self.shape, path, fmt=fmt)]
 
     def report(self) -> str:
         from .report import edf_report

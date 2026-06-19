@@ -255,3 +255,42 @@ def assemble(
 def _blade_root_edges(shape):  # pragma: no cover - heurystyka
     """Próba wskazania krawędzi przejścia łopata–piasta do zaokrąglenia."""
     return []
+
+
+# --------------------------------------------------------------------------- #
+# Eksport                                                                     #
+# --------------------------------------------------------------------------- #
+#: obsługiwane formaty eksportu: rozszerzenie -> exportType CadQuery
+EXPORT_FORMATS = {
+    "step": "STEP", "stp": "STEP", "stl": "STL", "3mf": "3MF", "amf": "AMF",
+    "brep": "BREP", "vrml": "VRML", "wrl": "VRML",
+}
+
+MESH_FORMATS = {"STL", "3MF", "AMF", "VRML"}
+
+
+def export_shape(shape, path: str, fmt: str = "auto",
+                 tolerance: float = 0.05, angular: float = 0.25) -> str:
+    """Eksportuje kształt CAD do pliku (STEP/STL/3MF/AMF/glTF/BREP/VRML)."""
+    require_cadquery()
+    import os
+
+    import cadquery as cq
+
+    base, ext = os.path.splitext(path)
+    key = (fmt or "auto").lower()
+    if key == "auto":
+        key = ext.lower().lstrip(".")
+    if key not in EXPORT_FORMATS:
+        raise ValueError(
+            f"Nieobsługiwany format: {fmt!r}. Dostępne: {', '.join(sorted(EXPORT_FORMATS))}"
+        )
+    export_type = EXPORT_FORMATS[key]
+    if not ext:
+        path = base + "." + key
+    if export_type in MESH_FORMATS:
+        cq.exporters.export(shape, path, exportType=export_type,
+                            tolerance=tolerance, angularTolerance=angular)
+    else:
+        cq.exporters.export(shape, path, exportType=export_type)
+    return path

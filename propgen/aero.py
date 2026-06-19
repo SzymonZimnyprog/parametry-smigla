@@ -271,3 +271,65 @@ def analyse(power_w: float, rpm: float, diameter_m: float, fluid: Fluid,
         ideal_efficiency=eta_ideal,
         cavitation_number=cav,
     )
+
+
+# --------------------------------------------------------------------------- #
+# Wentylator kanałowy (EDF)                                                    #
+# --------------------------------------------------------------------------- #
+def edf_exit_velocity(power_w: float, exit_area_m2: float, fluid: Fluid,
+                      duct_efficiency: float = 0.65) -> float:
+    """Prędkość strumienia na wylocie dyszy [m/s] (teoria strumieniowa, postój).
+
+    Z ``P = ½ ρ A_e V_e³`` (z uwzgl. sprawności kanału): ``V_e = (2ηP/(ρA_e))^{1/3}``.
+    """
+    if exit_area_m2 <= 0 or power_w <= 0:
+        return 0.0
+    return (2.0 * duct_efficiency * power_w / (fluid.density * exit_area_m2)) ** (1.0 / 3.0)
+
+
+def edf_static_thrust(power_w: float, exit_area_m2: float, fluid: Fluid,
+                      duct_efficiency: float = 0.65) -> float:
+    """Ciąg statyczny wentylatora kanałowego [N]: ``T = ṁ V_e = ρ A_e V_e²``."""
+    ve = edf_exit_velocity(power_w, exit_area_m2, fluid, duct_efficiency)
+    return fluid.density * exit_area_m2 * ve ** 2
+
+
+def duct_thrust_augmentation(exit_area_m2: float, fan_disk_area_m2: float) -> float:
+    """Przybliżony zysk ciągu kanału względem śmigła otwartego (postój).
+
+    Dla idealnego śmigła otwartego strumień kurczy się do ½ pola tarczy; kanał
+    (bez kurczenia, z dyszą) daje większy ciąg przy tej samej mocy. Zwraca
+    stosunek ``T_kanał / T_otwarte`` ≈ ``(2·A_e/A_disk)^{1/3}``.
+    """
+    if fan_disk_area_m2 <= 0 or exit_area_m2 <= 0:
+        return 1.0
+    return (2.0 * exit_area_m2 / fan_disk_area_m2) ** (1.0 / 3.0)
+
+
+@dataclass
+class EDFReport:
+    """Wynik obliczeń osiągów wentylatora kanałowego (postój)."""
+
+    power_w: float
+    exit_area_m2: float
+    fan_disk_area_m2: float
+    exit_velocity: float
+    static_thrust: float
+    augmentation: float
+    rpm: float = 0.0
+    tip_mach: float = float("nan")
+
+    def as_dict(self) -> Dict[str, float]:
+        return {k: getattr(self, k) for k in self.__dataclass_fields__}
+
+
+def analyse_edf(power_w: float, exit_area_m2: float, fan_disk_area_m2: float,
+                fluid: Optional[Fluid] = None, duct_efficiency: float = 0.65,
+                rpm: float = 0.0, fan_diameter_m: float = 0.0) -> EDFReport:
+    """Pełna ocena osiągów EDF na postoju → :class:`EDFReport`."""
+    fluid = fluid or air_isa()
+    ve = edf_exit_velocity(power_w, exit_area_m2, fluid, duct_efficiency)
+    T = fluid.density * exit_area_m2 * ve ** 2
+    aug = duct_thrust_augmentation(exit_area_m2, fan_disk_area_m2)
+    ma = tip_mach(rpm, fan_diameter_m, fluid) if (rpm and fan_diameter_m) else float("nan")
+    return EDFReport(power_w, exit_area_m2, fan_disk_area_m2, ve, T, aug, rpm, ma)

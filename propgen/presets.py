@@ -206,6 +206,68 @@ PRESETS: Dict[str, Dict[str, Any]] = {
                  "forward_speed_ms": 0.0,
                  "description": "Wirnik EDF 70 mm, wysokoobrotowy, wielołopatowy."},
     },
+
+    # ---------------- Pełne wentylatory kanałowe (EDF) ---------------- #
+    "edf_70mm_full": {
+        "name": "edf_70mm_full",
+        "num_blades": 5,
+        "units": "mm",
+        "diameter": 70.0,
+        "blade": {
+            "airfoil": {"kind": "naca4", "code": "0010"},
+            "chord": {"kind": "spline", "points": [[0.0, 10], [0.5, 15], [1.0, 8]]},
+            "pitch": {"mode": "geometric", "pitch": 110.0},
+            "thickness": {"kind": "linear", "root": 0.10, "tip": 0.05},
+            "n_sections": 16, "section_points": 90, "tip_chord_frac": 0.85,
+        },
+        "hub": {"diameter": 28, "length": 22, "spinner": True, "spinner_height": 20,
+                "bore_diameter": 5},
+        "duct": {"exit_area_ratio": 0.86},
+        "stator": {"count": 0, "stagger": 22, "airfoil": {"kind": "naca4", "code": "0012"}},
+        "center_body": {"tail_shape": "ogive", "motor_bore": 6},
+        "meta": {"application": "ducted", "power_kw": 2.5, "rpm": 33000,
+                 "description": "Kompletny EDF 70 mm: wirnik + kanał + stojan + kadłub."},
+    },
+    "edf_90mm_full": {
+        "name": "edf_90mm_full",
+        "num_blades": 7,
+        "units": "mm",
+        "diameter": 90.0,
+        "blade": {
+            "airfoil": {"kind": "naca4", "code": "0009"},
+            "chord": {"kind": "spline", "points": [[0.0, 12], [0.5, 18], [1.0, 9]]},
+            "pitch": {"mode": "geometric", "pitch": 150.0},
+            "thickness": {"kind": "linear", "root": 0.09, "tip": 0.05},
+            "n_sections": 16, "section_points": 90, "tip_chord_frac": 0.85,
+        },
+        "hub": {"diameter": 36, "length": 28, "spinner": True, "spinner_height": 26,
+                "bore_diameter": 6},
+        "duct": {"exit_area_ratio": 0.84, "auto_wall_frac": 0.07},
+        "stator": {"count": 0, "stagger": 24, "airfoil": {"kind": "naca4", "code": "0012"}},
+        "center_body": {"tail_shape": "ogive", "motor_bore": 8},
+        "meta": {"application": "ducted", "power_kw": 6.0, "rpm": 26000,
+                 "description": "Kompletny EDF 90 mm, 7-łopatowy (większy ciąg)."},
+    },
+    "edf_120mm_full": {
+        "name": "edf_120mm_full",
+        "num_blades": 9,
+        "units": "mm",
+        "diameter": 120.0,
+        "blade": {
+            "airfoil": {"kind": "naca4", "code": "0008"},
+            "chord": {"kind": "spline", "points": [[0.0, 15], [0.5, 22], [1.0, 11]]},
+            "pitch": {"mode": "geometric", "pitch": 210.0},
+            "thickness": {"kind": "linear", "root": 0.09, "tip": 0.05},
+            "n_sections": 16, "section_points": 90, "tip_chord_frac": 0.85,
+        },
+        "hub": {"diameter": 48, "length": 34, "spinner": True, "spinner_height": 34,
+                "bore_diameter": 8},
+        "duct": {"exit_area_ratio": 0.82},
+        "stator": {"count": 0, "stagger": 24, "airfoil": {"kind": "naca4", "code": "0012"}},
+        "center_body": {"tail_shape": "ogive", "motor_bore": 10},
+        "meta": {"application": "ducted", "power_kw": 12.0, "rpm": 20000,
+                 "description": "Kompletny EDF 120 mm, 9-łopatowy (duży model odrzutowy)."},
+    },
 }
 
 # aliasy nazw
@@ -215,8 +277,14 @@ _ALIASES = {
     "outboard": "marine_outboard", "marine": "marine_outboard",
     "wind": "wind_turbine_2m", "turbine": "wind_turbine_2m",
     "fan": "hvac_fan_600", "hvac": "hvac_fan_600",
-    "edf": "edf_70mm",
+    "edf": "edf_70mm_full", "edf70": "edf_70mm_full", "edf_full": "edf_70mm_full",
+    "edf90": "edf_90mm_full", "edf120": "edf_120mm_full",
 }
+
+
+def is_edf_preset(name: str) -> bool:
+    """Czy preset opisuje wentylator kanałowy (ma sekcję ``duct``)."""
+    return "duct" in PRESETS.get(_resolve(name), {})
 
 
 # --------------------------------------------------------------------------- #
@@ -229,10 +297,13 @@ def describe_presets() -> str:
     for key in list_presets():
         p = PRESETS[key]
         meta = p.get("meta", {})
+        tag = "EDF" if "duct" in p else meta.get("application", "-")
         lines.append(
             f"  {key:<22} {p['num_blades']}× Ø{p['diameter']:g}{p['units']:<3}"
-            f"  [{meta.get('application', '-')}]  {meta.get('description', '')}"
+            f"  [{tag}]  {meta.get('description', '')}"
         )
+    lines.append("")
+    lines.append("Presety EDF (z kanałem) buduj poleceniem `edf`, pozostałe `generate`.")
     return "\n".join(lines)
 
 

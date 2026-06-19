@@ -18,9 +18,13 @@ kanałowych (EDF).
   `C_P/B`, obciążenie tarczy, prędkość/Mach końcówki, kawitacja, a dla turbin —
   wyróżnik szybkobieżności TSR) **oraz** heurystyk branżowych i priorytetów
   (sprawność / cisza / gładkość / koszt / ciąg).
+* 🛩️ **Wentylator kanałowy (EDF)** — kompletny model: wirnik + kanał (warga
+  wlotu, dysza wylotowa) + kierownice/stojan + kadłub centralny; **dobór liczby
+  kierownic** wg kryterium akustycznego Tylera–Sofrina; osiągi (ciąg, prędkość
+  strugi, zysk kanału).
 * 📦 **Gotowe rozwiązania (presety)**: dron FPV, udźwigowy multirotor, model
   RC, śmigło UL/Rotax, paramotor, śmigło zaburtowe, turbina wiatrowa, wentylator
-  HVAC, EDF 70 mm — każdy z punktem pracy i automatycznym doborem łopat.
+  HVAC oraz kompletne EDF 70/90/120 mm — każdy z punktem pracy i doborem łopat.
 * 🔧 **Pełna parametryzacja**: dowolny profil (NACA 4/5-cyfrowy, Clark-Y, pliki
   `.dat`), rozkłady cięciwy / skoku / grubości / rake / skew (stałe, liniowe,
   wielomianowe, eliptyczne, spline), mieszanie profili nasada→koniec, piasta z
@@ -120,6 +124,59 @@ Propeller(spec).build().export_step("moje_smiglo.step")
 
 ---
 
+## Wentylator kanałowy (EDF)
+
+`propgen` buduje **kompletny wentylator kanałowy**: wirnik + **kanał** (otulina
+z zaokrągloną wargą wlotu i dyszą wylotową) + **kierownice/stojan** (OGV,
+prostujące zawirowanie i mocujące kadłub) + **kadłub centralny** (kołpak + stożek
+ogonowy z otworem na silnik).
+
+```bash
+# dobór liczby kierownic dla 5-łopatowego wirnika (kryterium Tylera–Sofrina)
+python -m propgen stator --blades 5 --rpm 33000 --diameter 0.07
+
+# kompletny EDF z presetu (kierownice dobrane automatycznie), z raportem osiągów
+python -m propgen edf --preset edf_70mm_full --report --out edf.step
+
+# EDF z wymuszoną liczbą kierownic i ciaśniejszą dyszą
+python -m propgen edf -p edf_90mm_full --stators 11 --exit-ratio 0.80 --out edf90.step
+```
+
+```python
+from propgen.edf import EDF
+from propgen import presets
+
+edf = EDF(presets.build_spec("edf_70mm_full")).build()
+edf.export_step("edf.step")
+print(edf.report())     # luz końcówki, pole wylotu, ciąg, prędkość strugi, zysk kanału
+```
+
+Eksportowany STEP to **złożenie** dwóch zespołów: obrotowego (wirnik) i
+nieruchomego (kanał + kierownice + kadłub).  Kluczowe parametry EDF (sekcje
+`duct`, `stator`, `center_body` w specyfikacji):
+
+```yaml
+duct:
+  tip_clearance: 0          # luz końcówka–kanał; 0 => auto (~0.6% R)
+  wall_thickness: 0         # grubość ścianki; 0 => auto
+  inlet_length: 0           # długość wlotu; 0 => auto
+  exit_area_ratio: 0.86     # A_wylot / A_wentylatora (dysza zbieżna < 1)
+stator:
+  count: 0                  # 0 => dobór automatyczny (Tyler–Sofrin)
+  stagger: 22               # kąt prostowania strugi [°]
+  airfoil: {kind: naca4, code: "0012"}
+center_body:
+  tail_shape: ogive         # cone | ogive | round
+  motor_bore: 6             # otwór montażowy silnika
+```
+
+**Dobór liczby kierownic** unika rezonansu wirnik–stojan: preferuje liczby
+**względnie pierwsze** z liczbą łopat (rozprasza energię tonalną), unika `V = B`
+(mod `m = 0`, „fala płaska") i dąży do **odcięcia** tonu łopatkowego
+(`|m| > B·Ma_końcówki`).  Szczegóły: [`docs/THEORY.md`](docs/THEORY.md).
+
+---
+
 ## Gotowe rozwiązania (presety)
 
 | Preset | Łopaty | Średnica | Zastosowanie | Opis |
@@ -132,7 +189,10 @@ Propeller(spec).build().export_step("moje_smiglo.step")
 | `marine_outboard` | 3 | 330 mm | śmigło wodne | silnik zaburtowy ~13″ |
 | `wind_turbine_2m` | 3 | 2.0 m | turbina | mała HAWT energetyczna |
 | `hvac_fan_600` | 5 | 600 mm | wentylator | osiowy HVAC, rowek wpustowy |
-| `edf_70mm` | 7 | 70 mm | EDF | wirnik kanałowy wysokoobrotowy |
+| `edf_70mm` | 7 | 70 mm | EDF | sam wirnik kanałowy |
+| `edf_70mm_full` | 5 | 70 mm | **EDF** | kompletny: wirnik+kanał+stojan+kadłub |
+| `edf_90mm_full` | 7 | 90 mm | **EDF** | kompletny EDF 90 mm |
+| `edf_120mm_full` | 9 | 120 mm | **EDF** | kompletny EDF 120 mm |
 
 Każdy preset można nadpisać (np. `--blades`, `--diameter`, `--pitch`) lub poddać
 automatycznemu doborowi liczby łopat (`--auto-blades --priority ...`).
@@ -224,10 +284,12 @@ propgen/
   distributions.py  rozkłady cięciwy/skoku/grubości/rake/skew + skok↔β
   parameters.py     model danych (dataclasses) + YAML/JSON + jednostki
   aero.py           teoria dysku, C_P/C_T, Mach końcówki, kawitacja, AF
-  selector.py       DOBÓR LICZBY ŁOPAT (rdzeń)
+  selector.py       DOBÓR LICZBY ŁOPAT + KIEROWNIC EDF (rdzeń)
   presets.py        gotowe rozwiązania + integracja z doborem
   geometry.py       loft przekrojów, piasta, montaż, eksport (CadQuery)
+  duct.py           kanał, kierownice (stojan), kadłub centralny (EDF)
   propeller.py      klasa Propeller: budowa + eksport + raport + wykresy
+  edf.py            klasa EDF: wirnik + kanał + stojan + kadłub
   report.py         raporty tekstowe
   cli.py            interfejs wiersza poleceń
 presets/            gotowe specyfikacje (YAML)

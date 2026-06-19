@@ -513,3 +513,148 @@ def _build_rationale(app, best, priority) -> str:
     if app.notes:
         parts.append(app.notes)
     return " ".join(p for p in parts if p)
+
+
+# --------------------------------------------------------------------------- #
+# Dobór liczby kierownic stojana EDF (Tyler–Sofrin)                           #
+# --------------------------------------------------------------------------- #
+@dataclass
+class StatorCandidate:
+    vanes: int
+    coprime: bool
+    mode_order: int        # najniższy rząd modu interakcji |B - kV| przy BPF
+    cut_off: bool          # czy ton BPF jest odcięty (mode_order > B·Ma_końc)
+    noise_index: float     # 0..1 (mniej = ciszej)
+    cost_index: float      # 0..1 (mniej = taniej)
+    score: float
+    remarks: List[str] = field(default_factory=list)
+
+
+@dataclass
+class StatorCountResult:
+    recommended: int
+    rotor_blades: int
+    rationale: str
+    candidates: List[StatorCandidate]
+    tip_mach: float
+    priority: str = "balanced"
+
+    def table(self) -> str:
+        head = f"{'V':>2}  {'wzgl.pierw.':>11}  {'mod BPF':>8}  {'odcięty':>8}  {'hałas':>6}  {'koszt':>6}  {'wynik':>6}"
+        lines = [head, "-" * len(head)]
+        for c in self.candidates:
+            mark = " *" if c.vanes == self.recommended else ""
+            lines.append(
+                f"{c.vanes:>2}  {('tak' if c.coprime else 'nie'):>11}  {c.mode_order:>8}  "
+                f"{('tak' if c.cut_off else 'nie'):>8}  {c.noise_index:>6.2f}  "
+                f"{c.cost_index:>6.2f}  {c.score:>6.3f}{mark}"
+            )
+        return "\n".join(lines)
+
+    def summary(self) -> str:
+        return (
+            f"Wirnik: {self.rotor_blades} łopat;  Ma końcówki ≈ {self.tip_mach:.2f}\n"
+            f">>> Rekomendacja kierownic (stojan): {self.recommended}\n"
+            f"{self.rationale}"
+        )
+
+    def __str__(self) -> str:  # pragma: no cover
+        return self.summary() + "\n\n" + self.table()
+
+
+def _gcd(a: int, b: int) -> int:
+    while b:
+        a, b = b, a % b
+    return a
+
+
+def _lowest_interaction_mode(B: int, V: int, kmax: int = 6) -> int:
+    """Najniższy |m| = |B − kV| dla k = 0..kmax (rząd modu interakcji przy BPF)."""
+    return min(abs(B - k * V) for k in range(0, kmax + 1))
+
+
+def select_stator_count(
+    rotor_blades: int,
+    tip_mach: Optional[float] = None,
+    priority: str = "balanced",
+    vane_min: Optional[int] = None,
+    vane_max: Optional[int] = None,
+) -> StatorCountResult:
+    """Dobiera liczbę kierownic (stojana) EDF.
+
+    Kryterium akustyczne wg teorii **Tylera–Sofrina**: interakcja wirnik–stojan
+    przy częstotliwości łopatkowej (BPF) generuje mody obwodowe ``m = B − kV``.
+    Ton jest „odcięty” (nie propaguje w kanale), gdy najniższy ``|m| > B·Ma_końc``.
+    Premiowane są liczby kierownic **względnie pierwsze** z liczbą łopat
+    (``gcd=1``) i dające wysoki, odcięty rząd modu; karane — równość ``V=B``
+    (mod ``m=0``, głośny) oraz nadmiar kierownic (koszt/masa).
+
+    Parameters
+    ----------
+    rotor_blades:
+        Liczba łopat wirnika ``B``.
+    tip_mach:
+        Liczba Macha końcówki wirnika (do kryterium odcięcia). Domyślnie 0.7.
+    priority:
+        ``balanced`` | ``quiet`` | ``low_cost`` | ``smooth``.
+    """
+    B = max(1, int(rotor_blades))
+    Ma = tip_mach if tip_mach is not None else 0.7
+    priority = (priority or "balanced").lower()
+    vmin = vane_min if vane_min is not None else max(3, B - 1)
+    vmax = vane_max if vane_max is not None else (2 * B + 4)
+    vmin = max(3, int(vmin))
+    vmax = max(vmin, int(vmax))
+
+    # wagi (hałas/odcięcie, koszt)
+    w_noise, w_cost = {
+        "balanced": (1.0, 0.6),
+        "quiet": (1.8, 0.3),
+        "smooth": (1.4, 0.4),
+        "low_cost": (0.6, 1.6),
+    }.get(priority, (1.0, 0.6))
+
+    candidates: List[StatorCandidate] = []
+    for V in range(vmin, vmax + 1):
+        g = _gcd(B, V)
+        coprime = (g == 1)
+        m = _lowest_interaction_mode(B, V)
+        cut_off = m > B * Ma
+        remarks: List[str] = []
+
+        # hałas: mniejszy gdy mod odcięty; korzyść z rzędu modu nasyca się przy ~B
+        noise = 0.5
+        noise -= 0.22 if cut_off else 0.0
+        noise -= 0.10 * min(m / max(B, 1), 1.0)
+        if not coprime:
+            noise += 0.18
+            remarks.append(f"wspólny dzielnik z B ({g}) — mody się wzmacniają")
+        if V == B:
+            noise += 0.5
+            remarks.append("V = B → mod m=0 (fala płaska), bardzo głośne")
+        noise = max(0.0, min(1.0, noise))
+
+        # koszt/masa rośnie z liczbą kierownic (bez nasycenia — zniechęca do nadmiaru)
+        cost = min(1.2, 0.05 * V)
+
+        score = (w_noise * (1 - noise) + w_cost * (1 - cost)) / (w_noise + w_cost)
+        if cut_off:
+            remarks.append("ton BPF odcięty (nie propaguje)")
+        candidates.append(StatorCandidate(
+            vanes=V, coprime=coprime, mode_order=m, cut_off=cut_off,
+            noise_index=round(noise, 3), cost_index=round(cost, 3),
+            score=round(score, 4), remarks=remarks,
+        ))
+
+    best = max(candidates, key=lambda c: c.score)
+    rationale = (
+        f"Przy {B} łopatach zalecane {best.recommended if False else best.vanes} kierownic "
+        f"(gcd={_gcd(B, best.vanes)}, najniższy mod interakcji |m|={best.mode_order}, "
+        f"{'odcięty' if best.cut_off else 'propagujący'}). "
+        "Wybór względnie pierwszy z liczbą łopat rozprasza energię tonalną; "
+        "unikamy V=B (fala płaska)."
+    )
+    return StatorCountResult(
+        recommended=best.vanes, rotor_blades=B, rationale=rationale,
+        candidates=candidates, tip_mach=Ma, priority=priority,
+    )

@@ -55,6 +55,9 @@ hub:
   fillet: 0.0
   auto_diameter_fraction: 0.18
   auto_length_fraction: 0.55
+duct: null
+stator: null
+center_body: null
 meta:
   application: fan
   power_kw: 2.0

@@ -157,6 +157,24 @@ def cmd_generate(args) -> int:
     for w in warns:
         print(f"  ostrzeżenie: {w}", file=sys.stderr)
 
+    # specyfikacja EDF → zbuduj wentylator kanałowy
+    if spec.is_edf():
+        from .edf import EDF
+
+        edf = EDF(spec)
+        print(f"Buduję EDF: {spec.name}  ({spec.num_blades} łopat, Ø{spec.diameter_mm:.0f} mm) ...")
+        edf.build(union_stationary=not args.no_union, verbose=args.verbose)
+        out = args.out or f"{spec.name}.step"
+        for p in edf.export(out, fmt=args.format):
+            print(f"  zapisano: {p}")
+        if args.report:
+            print()
+            print(edf.report())
+        if args.save_config:
+            spec.save(args.save_config)
+            print(f"  zapis specyfikacji: {args.save_config}")
+        return 0
+
     prop = Propeller(spec)
     print(f"Buduję: {spec.name}  ({spec.num_blades} łopat, Ø{spec.diameter_mm:.0f} mm) ...")
     prop.build(union=not args.no_union, verbose=args.verbose)
@@ -173,6 +191,66 @@ def cmd_generate(args) -> int:
         png = prop.plot_blade(args.plot if isinstance(args.plot, str) else "")
         if png:
             print(f"  wykres łopaty: {png}")
+    if args.save_config:
+        spec.save(args.save_config)
+        print(f"  zapis specyfikacji: {args.save_config}")
+    return 0
+
+
+def cmd_stator(args) -> int:
+    from . import aero
+    from .selector import select_stator_count
+
+    tip_mach = args.tip_mach
+    if tip_mach is None and args.rpm and args.diameter:
+        tip_mach = aero.tip_mach(args.rpm, args.diameter, aero.air_isa())
+    res = select_stator_count(
+        rotor_blades=args.blades, tip_mach=tip_mach, priority=args.priority,
+        vane_min=args.vane_min, vane_max=args.vane_max,
+    )
+    print(res.summary())
+    print()
+    print(res.table())
+    return 0
+
+
+def cmd_edf(args) -> int:
+    from .edf import EDF
+    from .parameters import PropellerSpec
+    from .presets import build_spec
+
+    if args.preset:
+        spec = build_spec(args.preset, auto_blades=args.auto_blades, priority=args.priority)
+    elif args.config:
+        spec = PropellerSpec.load(args.config)
+    else:
+        print("Podaj --preset NAZWA lub --config PLIK", file=sys.stderr)
+        return 2
+
+    _apply_overrides(spec, args)
+    # zapewnij elementy EDF (gdy preset jest „samym wirnikiem")
+    from .parameters import CenterBodySpec, DuctSpec, StatorSpec
+
+    if spec.duct is None:
+        spec.duct = DuctSpec()
+    if spec.stator is None:
+        spec.stator = StatorSpec()
+    if spec.center_body is None:
+        spec.center_body = CenterBodySpec()
+    if args.stators is not None:
+        spec.stator.count = args.stators
+    if args.exit_ratio is not None:
+        spec.duct.exit_area_ratio = args.exit_ratio
+
+    edf = EDF(spec)
+    print(f"Buduję EDF: {spec.name}  ({spec.num_blades} łopat, Ø{spec.diameter_mm:.0f} mm) ...")
+    edf.build(union_stationary=not args.no_union, verbose=args.verbose)
+    out = args.out or f"{spec.name}.step"
+    for p in edf.export(out, fmt=args.format):
+        print(f"  zapisano: {p}")
+    if args.report:
+        print()
+        print(edf.report())
     if args.save_config:
         spec.save(args.save_config)
         print(f"  zapis specyfikacji: {args.save_config}")
@@ -251,6 +329,39 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--verbose", "-v", action="store_true")
     _add_overrides(sp)
     sp.set_defaults(func=cmd_generate)
+
+    # stator (dobór liczby kierownic EDF)
+    sp = sub.add_parser("stator", help="dobór liczby kierownic stojana (EDF)")
+    sp.add_argument("--blades", "-b", type=int, required=True, help="liczba łopat wirnika")
+    sp.add_argument("--tip-mach", type=float, help="liczba Macha końcówki")
+    sp.add_argument("--rpm", type=float, help="obroty (do wyliczenia Ma końcówki)")
+    sp.add_argument("--diameter", type=float, help="średnica [m] (do Ma końcówki)")
+    sp.add_argument("--priority", default="balanced",
+                    help="balanced|quiet|smooth|low_cost")
+    sp.add_argument("--vane-min", type=int)
+    sp.add_argument("--vane-max", type=int)
+    sp.set_defaults(func=cmd_stator)
+
+    # edf (kompletny wentylator kanałowy)
+    sp = sub.add_parser("edf", help="generuj kompletny wentylator kanałowy (EDF)")
+    src = sp.add_argument_group("źródło")
+    src.add_argument("--preset", "-p", help="nazwa presetu (np. edf_70mm_full)")
+    src.add_argument("--config", "-c", help="plik specyfikacji YAML/JSON")
+    sp.add_argument("--out", "-o", help="plik wyjściowy (domyślnie <nazwa>.step)")
+    sp.add_argument("--format", "-f", default="auto",
+                    choices=["auto", "step", "stl", "both"], help="format eksportu")
+    sp.add_argument("--auto-blades", action="store_true",
+                    help="dobierz liczbę łopat wirnika selektorem")
+    sp.add_argument("--priority", default="balanced", help="priorytet doboru")
+    sp.add_argument("--stators", type=int, help="wymuś liczbę kierownic (0/brak = auto)")
+    sp.add_argument("--exit-ratio", type=float, help="stosunek pól dyszy A_wylot/A_went.")
+    sp.add_argument("--no-union", action="store_true",
+                    help="nie scalaj części nieruchomej w jedną bryłę")
+    sp.add_argument("--report", action="store_true", help="wypisz raport EDF")
+    sp.add_argument("--save-config", help="zapisz użytą specyfikację do pliku")
+    sp.add_argument("--verbose", "-v", action="store_true")
+    _add_overrides(sp)
+    sp.set_defaults(func=cmd_edf)
 
     return p
 

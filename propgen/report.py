@@ -75,6 +75,59 @@ def selection_report(result) -> str:
     return result.summary() + "\n\n" + result.table()
 
 
+def edf_report(edf) -> str:
+    """Raport wentylatora kanałowego (:class:`propgen.edf.EDF`)."""
+    import math
+
+    s = edf.spec
+    st = edf.stats
+    lines = []
+    lines.append("=" * 64)
+    lines.append(f" WENTYLATOR KANAŁOWY (EDF): {s.name}")
+    lines.append("=" * 64)
+    lines.append(f"  Wirnik              : {st.get('rotor_blades', 0)} łopat, "
+                 f"Ø{st.get('fan_diameter_mm', 0):.1f} mm")
+    lines.append(f"  Kierownice (stojan) : {st.get('stator_vanes', 0)}")
+    lines.append(f"  Średnica wewn. kanału: Ø{st.get('duct_inner_diameter_mm', 0):.1f} mm")
+    lines.append(f"  Luz końcówki        : {st.get('tip_clearance_mm', 0):.2f} mm "
+                 f"({st.get('tip_clearance_pct', 0):.2f}% R)")
+    lines.append(f"  Średnica wylotu     : Ø{st.get('exit_diameter_mm', 0):.1f} mm")
+    lines.append(f"  Pole wentylatora    : {st.get('fan_annulus_area_mm2', 0)/100:.1f} cm²")
+    lines.append(f"  Pole wylotu         : {st.get('exit_area_mm2', 0)/100:.1f} cm² "
+                 f"(stosunek {st.get('exit_area_ratio', 0):.2f})")
+    lines.append("-" * 64)
+    # osiągi (jeśli znany punkt pracy)
+    meta = s.meta
+    if meta.get("power_kw") and st.get("exit_area_mm2"):
+        from . import aero
+
+        fluid = aero.air_isa()
+        rep = aero.analyse_edf(
+            power_w=meta["power_kw"] * 1000.0,
+            exit_area_m2=st["exit_area_mm2"] / 1e6,
+            fan_disk_area_m2=math.pi * (st["fan_diameter_mm"] / 2000.0) ** 2,
+            fluid=fluid, rpm=meta.get("rpm", 0),
+            fan_diameter_m=st["fan_diameter_mm"] / 1000.0,
+        )
+        lines.append("  OSIĄGI (postój, teoria strumieniowa)")
+        lines.append(f"    Moc                : {meta['power_kw']:.2f} kW")
+        lines.append(f"    Prędkość wylotu V_e: {rep.exit_velocity:.1f} m/s")
+        lines.append(f"    Ciąg statyczny     : {rep.static_thrust:.1f} N "
+                     f"({rep.static_thrust/9.81:.2f} kgf)")
+        lines.append(f"    Zysk kanału        : ×{rep.augmentation:.2f} (vs śmigło otwarte)")
+        if not math.isnan(rep.tip_mach):
+            lines.append(f"    Ma końcówki        : {rep.tip_mach:.2f}")
+        lines.append("-" * 64)
+    if "volume_cm3" in st:
+        lines.append(f"  Objętość (całość)   : {st['volume_cm3']:.1f} cm³")
+        lines.append("-" * 64)
+    valid = edf.is_valid()
+    lines.append(f"  Geometria CAD       : złożenie (wirnik + część nieruchoma), "
+                 f"poprawna: {'TAK' if valid else 'nie/?'}")
+    lines.append("=" * 64)
+    return "\n".join(lines)
+
+
 def design_report(prop, selection=None, operating=None) -> str:
     """Łączony raport: dobór łopat + geometria (+ aero punktu pracy)."""
     parts = []

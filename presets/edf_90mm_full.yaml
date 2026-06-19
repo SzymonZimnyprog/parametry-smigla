@@ -1,0 +1,103 @@
+name: edf_90mm_full
+num_blades: 7
+diameter: 90.0
+units: mm
+hand: right
+blade:
+  airfoil:
+    kind: naca4
+    code: 0009
+    t: 0.12
+    path: ''
+    name: ''
+  airfoil_tip: null
+  chord:
+    kind: spline
+    points:
+    - - 0.0
+      - 12
+    - - 0.5
+      - 18
+    - - 1.0
+      - 9
+  pitch:
+    mode: geometric
+    pitch: 150.0
+    pitch_dist: null
+    beta_dist: null
+  thickness:
+    kind: linear
+    root: 0.09
+    tip: 0.05
+  rake: 0.0
+  skew: 0.0
+  root_radius: null
+  n_sections: 16
+  section_points: 90
+  stack_fraction: 0.3
+  tip_chord_frac: 0.85
+  root_blend: 1.25
+  auto_chord_fraction: 0.16
+hub:
+  diameter: 36
+  length: 28
+  bore_diameter: 6
+  bore_type: plain
+  bore_front_diameter: 0.0
+  bore_back_diameter: 0.0
+  key_width: 0.0
+  key_depth: 0.0
+  bolt_circle_diameter: 0.0
+  bolt_count: 0
+  bolt_diameter: 0.0
+  spinner: true
+  spinner_height: 26
+  fillet: 0.0
+  auto_diameter_fraction: 0.18
+  auto_length_fraction: 0.55
+duct:
+  tip_clearance: 0.0
+  wall_thickness: 0.0
+  inlet_length: 0.0
+  inlet_lip_radius: 0.0
+  inlet_mouth_extra: 0.0
+  exit_length: 0.0
+  exit_area_ratio: 0.84
+  n_profile: 64
+  auto_clearance_frac: 0.006
+  auto_wall_frac: 0.07
+  auto_inlet_frac: 0.45
+  auto_exit_frac: 0.75
+stator:
+  count: 0
+  airfoil:
+    kind: naca4
+    code: '0012'
+    t: 0.12
+    path: ''
+    name: ''
+  chord: 0.0
+  thickness: 0.1
+  stagger: 24
+  axial_offset: 0.0
+  lean: 0.0
+  n_sections: 6
+  section_points: 80
+  stack_fraction: 0.3
+  auto_chord_frac: 0.45
+  auto_offset_frac: 0.6
+center_body:
+  radius: 0.0
+  nose_length: 0.0
+  nose_shape: ogive
+  tail_length: 0.0
+  tail_shape: ogive
+  motor_bore: 8
+  auto_radius_frac: 0.28
+  auto_nose_frac: 1.4
+  auto_tail_frac: 2.6
+meta:
+  application: ducted
+  power_kw: 6.0
+  rpm: 26000
+  description: Kompletny EDF 90 mm, 7-łopatowy (większy ciąg).

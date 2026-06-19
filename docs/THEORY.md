@@ -171,7 +171,69 @@ jest znikoma.
 
 ---
 
-## 8. Literatura / dalsze materiały
+## 8. Wentylator kanałowy (EDF)
+
+### 8.1. Ciąg i zysk kanału
+
+W postoju, z dyszą o polu wylotu `A_e`, z bilansu masy i energii:
+
+```
+P = ½ ρ A_e V_e³ / η_d      ⇒   V_e = (2 η_d P / (ρ A_e))^{1/3}
+T = ṁ V_e = ρ A_e V_e²
+```
+
+gdzie `η_d` to sprawność wentylatora/kanału (domyślnie ~0.65 — wartość
+inżynierska; rzeczywiste EDF mają istotne straty i nie są optymalizowane na
+postój).  W przeciwieństwie do śmigła otwartego (którego strumień kurczy się do
+~½ pola tarczy) kanał z dyszą daje **zysk ciągu** na postoju, w przybliżeniu:
+
+```
+T_kanał / T_otwarte ≈ (2 A_e / A_tarczy)^{1/3}      (typowo ~1.1–1.3)
+```
+
+**Dysza zbieżna** (`exit_area_ratio = A_e/A_went < 1`) zwiększa `V_e` (lepiej do
+lotu z prędkością), kosztem niższego ciągu statycznego.
+
+### 8.2. Dobór liczby kierownic — teoria Tylera–Sofrina
+
+Interakcja wirnik (B łopat) – stojan (V kierownic) generuje przy harmonicznych
+częstotliwości łopatkowej (BPF) **wirujące mody obwodowe** rzędu:
+
+```
+m = h·B − k·V          (h — harmoniczna, k — liczba całkowita)
+```
+
+Zasady doboru V:
+
+* **Unikaj `V = B`** → powstaje mod `m = 0` (fala płaska), który zawsze
+  propaguje i jest bardzo głośny.
+* **Preferuj `gcd(B, V) = 1`** (względnie pierwsze) — wspólny dzielnik `g`
+  sprawia, że wszystkie mody są wielokrotnościami `g`, co je wzmacnia.
+* **Dąż do odcięcia (cut-off)** tonu BPF: mod nie propaguje w kanale, gdy jego
+  rząd przewyższa próg zależny od częstotliwości i prędkości obrotowej:
+
+  ```
+  |m_min| > B · Ma_końcówki         ⇒  ton BPF odcięty (zanikający)
+  ```
+
+  Im niższa `Ma_końcówki`, tym łatwiej o odcięcie (stąd mniej kierownic
+  wystarcza przy wolniejszych wentylatorach).
+
+`propgen` ocenia kandydatów (hałas/odcięcie + koszt-masa) i rekomenduje liczbę
+kierownic; zwykle `V` względnie pierwsze, w zakresie ~`B+1 … 2B`.
+
+### 8.3. Konwencje geometrii EDF
+
+* **Kanał** — bryła obrotowa: zaokrąglona warga wlotu (bellmouth), sekcja
+  cylindryczna wokół wirnika (z luzem końcówki ~0.5–1% R) i dysza wylotowa.
+* **Kierownice** — loftowane jak małe łopaty, cięciwa głównie osiowa, z kątem
+  `stagger` prostującym strugę; łączą kadłub z kanałem (funkcja konstrukcyjna).
+* **Kadłub centralny** — kołpak (na wirniku) + walec + stożek/ogiwa ogonowa
+  (stacjonarna, mocuje stojan i mieści silnik).
+
+---
+
+## 9. Literatura / dalsze materiały
 
 * Glauert H., *The Elements of Aerofoil and Airscrew Theory*.
 * McCormick B. W., *Aerodynamics, Aeronautics and Flight Mechanics*.
@@ -180,6 +242,8 @@ jest znikoma.
 * Abbott & von Doenhoff, *Theory of Wing Sections* (profile NACA).
 * Carlton J., *Marine Propellers and Propulsion* (kawitacja, śmigła wodne).
 * Manwell, McGowan & Rogers, *Wind Energy Explained* (TSR, liczba łopat).
+* Tyler J. M. & Sofrin T. G., *Axial Flow Compressor Noise Studies*, SAE 1962
+  (mody interakcji wirnik–stojan, dobór liczby kierownic).
 
 > Wszystkie wartości progowe w kodzie (`selector.APPLICATIONS`) to wielkości
 > orientacyjne, łatwe do dostosowania pod konkretną rodzinę konstrukcji.

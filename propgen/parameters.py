@@ -174,6 +174,72 @@ class HubSpec:
 
 
 # --------------------------------------------------------------------------- #
+# Elementy wentylatora kanałowego (EDF)                                       #
+# --------------------------------------------------------------------------- #
+@dataclass
+class DuctSpec:
+    """Kanał (otulina) wentylatora kanałowego — bryła obrotowa.
+
+    Definiuje wlot z zaokrągloną wargą (bellmouth), sekcję wokół wirnika z
+    luzem końcówki oraz dyszę wylotową o zadanym stosunku pól.
+    """
+
+    tip_clearance: float = 0.0        # luz końcówka–kanał; 0 => auto (~0.5% R)
+    wall_thickness: float = 0.0       # grubość ścianki; 0 => auto
+    inlet_length: float = 0.0         # długość wlotu (przed płaszczyzną wirnika); 0 => auto
+    inlet_lip_radius: float = 0.0     # promień zaokrąglenia wargi wlotu; 0 => auto
+    inlet_mouth_extra: float = 0.0    # o ile gardziel wlotu jest szersza; 0 => auto
+    exit_length: float = 0.0          # długość części wylotowej (za wirnikiem); 0 => auto
+    exit_area_ratio: float = 0.90     # A_wylot / A_wentylatora (dysza zbieżna <1)
+    n_profile: int = 64               # gładkość konturu obrotu
+    auto_clearance_frac: float = 0.006
+    auto_wall_frac: float = 0.06      # grubość ścianki = frac * R
+    auto_inlet_frac: float = 0.45     # długość wlotu = frac * R
+    auto_exit_frac: float = 0.75      # długość wylotu = frac * R
+
+
+@dataclass
+class StatorSpec:
+    """Stojan/kierownice (Outlet Guide Vanes) — prostują zawirowanie za wirnikiem.
+
+    Łączą kadłub centralny z kanałem (funkcja konstrukcyjna) i odzyskują energię
+    zawirowania (funkcja aerodynamiczna).
+    """
+
+    count: int = 0                    # liczba kierownic; 0 => dobór automatyczny
+    airfoil: Union[AirfoilSpec, Dict, str] = field(
+        default_factory=lambda: AirfoilSpec(kind="naca4", code="0012"))
+    chord: DistLike = 0.0             # cięciwa [długość]; 0 => auto
+    thickness: DistLike = 0.10        # grubość względna t/c
+    stagger: DistLike = 25.0          # kąt skręcenia/deswirl [°] (od osi)
+    axial_offset: float = 0.0         # położenie za wirnikiem [długość]; 0 => auto
+    lean: float = 0.0                 # pochylenie obwodowe [°]
+    n_sections: int = 6
+    section_points: int = 80
+    stack_fraction: float = 0.30
+    auto_chord_frac: float = 0.45     # cięciwa = frac * (R - R_centerbody)
+    auto_offset_frac: float = 0.6     # offset = frac * R
+
+
+@dataclass
+class CenterBodySpec:
+    """Kadłub centralny (fairing) — kołpak dziobowy + walec + stożek ogonowy.
+
+    Mieści silnik i stanowi wewnętrzny obrys kanału przepływowego.
+    """
+
+    radius: float = 0.0               # promień; 0 => z piasty wirnika
+    nose_length: float = 0.0          # długość kołpaka dziobowego; 0 => auto
+    nose_shape: str = "ogive"         # ogive | cone | round | none
+    tail_length: float = 0.0          # długość stożka ogonowego; 0 => auto
+    tail_shape: str = "cone"          # cone | ogive | round | none
+    motor_bore: float = 0.0           # opcjonalny otwór montażowy silnika
+    auto_radius_frac: float = 0.28    # promień = frac * R
+    auto_nose_frac: float = 1.4       # długość = frac * R_cb
+    auto_tail_frac: float = 2.6       # długość = frac * R_cb
+
+
+# --------------------------------------------------------------------------- #
 @dataclass
 class PropellerSpec:
     """Kompletny, parametryczny opis śmigła."""
@@ -185,6 +251,10 @@ class PropellerSpec:
     hand: str = "right"            # right (CW od przodu) | left
     blade: BladeSpec = field(default_factory=BladeSpec)
     hub: HubSpec = field(default_factory=HubSpec)
+    # opcjonalne elementy EDF (gdy ustawione, budowany jest wentylator kanałowy)
+    duct: Optional[DuctSpec] = None
+    stator: Optional[StatorSpec] = None
+    center_body: Optional[CenterBodySpec] = None
     meta: Dict[str, Any] = field(default_factory=dict)
 
     # ---------------- pochodne / przelicz. ---------------- #
@@ -213,6 +283,16 @@ class PropellerSpec:
     def root_radius_mm(self) -> float:
         if self.blade.root_radius is not None:
             return self.blade.root_radius * self.scale_mm
+        return 0.5 * self.hub_diameter_mm()
+
+    def is_edf(self) -> bool:
+        """Czy specyfikacja opisuje wentylator kanałowy (ma zdefiniowany kanał)."""
+        return self.duct is not None
+
+    def center_body_radius_mm(self) -> float:
+        cb = self.center_body
+        if cb is not None and cb.radius > 0:
+            return cb.radius * self.scale_mm
         return 0.5 * self.hub_diameter_mm()
 
     # ---------------- walidacja ---------------- #
@@ -259,9 +339,28 @@ class PropellerSpec:
             blade = b
         if isinstance(hub, dict):
             hub = HubSpec(**{k: v for k, v in hub.items() if k in HubSpec.__dataclass_fields__})
+
+        # opcjonalne elementy EDF
+        duct = d.get("duct")
+        if isinstance(duct, dict):
+            duct = DuctSpec(**{k: v for k, v in duct.items() if k in DuctSpec.__dataclass_fields__})
+        stator = d.get("stator")
+        if isinstance(stator, dict):
+            st = StatorSpec(**{k: v for k, v in stator.items() if k in StatorSpec.__dataclass_fields__})
+            if "airfoil" in stator:
+                st.airfoil = AirfoilSpec.from_dict(stator["airfoil"])
+            stator = st
+        cbody = d.get("center_body")
+        if isinstance(cbody, dict):
+            cbody = CenterBodySpec(
+                **{k: v for k, v in cbody.items() if k in CenterBodySpec.__dataclass_fields__})
+
         known = {k: v for k, v in d.items() if k in cls.__dataclass_fields__}
         known["blade"] = blade
         known["hub"] = hub
+        known["duct"] = duct
+        known["stator"] = stator
+        known["center_body"] = cbody
         return cls(**known)
 
     def to_yaml(self) -> str:

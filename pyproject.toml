@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "propgen"
+version = "1.0.0"
+description = "Parametryczny generator śmigieł STEP z doborem liczby łopat (parametric propeller STEP generator with blade-count selection)"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+keywords = ["propeller", "smiglo", "STEP", "CAD", "cadquery", "parametric", "blade", "marine", "uav", "wind-turbine"]
+authors = [{ name = "parametry-smigla authors" }]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Scientific/Engineering :: Physics",
+    "Intended Audience :: Manufacturing",
+    "Operating System :: OS Independent",
+]
+dependencies = [
+    "numpy>=1.23",
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+# geometria/eksport STEP (rdzeń CAD)
+cad = ["cadquery>=2.4"]
+# wykresy i gładkie rozkłady
+viz = ["matplotlib>=3.5", "scipy>=1.9"]
+# wszystko
+full = ["cadquery>=2.4", "matplotlib>=3.5", "scipy>=1.9"]
+dev = ["pytest>=7.0"]
+
+[project.scripts]
+propgen = "propgen.cli:main"
+
+[project.urls]
+Repository = "https://github.com/szymonzimnyprog/parametry-smigla"
+
+[tool.setuptools]
+packages = ["propgen"]
+
+[tool.setuptools.package-data]
+propgen = ["data/airfoils/*.dat"]
+
+[tool.pytest.ini_options]
+markers = [
+    "slow: testy budujące geometrię (wymagają cadquery; wolniejsze)",
+]

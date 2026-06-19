@@ -1,0 +1,63 @@
+name: hvac_fan_600
+num_blades: 5
+diameter: 600.0
+units: mm
+hand: right
+blade:
+  airfoil:
+    kind: naca4
+    code: '4412'
+    t: 0.12
+    path: ''
+    name: ''
+  airfoil_tip: null
+  chord:
+    kind: spline
+    points:
+    - - 0.0
+      - 70
+    - - 0.5
+      - 110
+    - - 1.0
+      - 95
+  pitch:
+    mode: geometric
+    pitch: 450.0
+    pitch_dist: null
+    beta_dist: null
+  thickness:
+    kind: linear
+    root: 0.12
+    tip: 0.08
+  rake: 0.0
+  skew: 0.0
+  root_radius: null
+  n_sections: 20
+  section_points: 110
+  stack_fraction: 0.3
+  tip_chord_frac: 0.7
+  root_blend: 1.25
+  auto_chord_fraction: 0.16
+hub:
+  diameter: 150
+  length: 40
+  bore_diameter: 25
+  bore_type: keyed
+  bore_front_diameter: 0.0
+  bore_back_diameter: 0.0
+  key_width: 8
+  key_depth: 3.3
+  bolt_circle_diameter: 0.0
+  bolt_count: 0
+  bolt_diameter: 0.0
+  spinner: false
+  spinner_height: 0.0
+  fillet: 0.0
+  auto_diameter_fraction: 0.18
+  auto_length_fraction: 0.55
+meta:
+  application: fan
+  power_kw: 2.0
+  rpm: 900
+  forward_speed_ms: 0.0
+  description: Wentylator osiowy HVAC Ø600, 5 łopat (cichy).

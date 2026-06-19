@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# Wygenerowane artefakty (geometria / wykresy)
+*.step
+*.stp
+*.stl
+*.png
+!docs/**/*.png
+out/
+output/
+artifacts/
+
+# System
+.DS_Store
+*.swp

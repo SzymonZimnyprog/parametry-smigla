@@ -1,0 +1,80 @@
+name: wind_turbine_2m
+num_blades: 3
+diameter: 2000.0
+units: mm
+hand: right
+blade:
+  airfoil:
+    kind: naca4
+    code: '4415'
+    t: 0.12
+    path: ''
+    name: ''
+  airfoil_tip: null
+  chord:
+    kind: spline
+    points:
+    - - 0.0
+      - 160
+    - - 0.3
+      - 130
+    - - 0.7
+      - 80
+    - - 1.0
+      - 45
+  pitch:
+    mode: beta
+    pitch: 0.0
+    pitch_dist: null
+    beta_dist:
+      kind: spline
+      points:
+      - - 0.0
+        - 28
+      - - 0.3
+        - 16
+      - - 0.7
+        - 7
+      - - 1.0
+        - 3
+  thickness:
+    kind: spline
+    points:
+    - - 0.0
+      - 0.3
+    - - 0.4
+      - 0.18
+    - - 1.0
+      - 0.12
+  rake: 0.0
+  skew: 0.0
+  root_radius: null
+  n_sections: 26
+  section_points: 130
+  stack_fraction: 0.3
+  tip_chord_frac: 0.08
+  root_blend: 1.25
+  auto_chord_fraction: 0.16
+hub:
+  diameter: 180
+  length: 90
+  bore_diameter: 0
+  bore_type: plain
+  bore_front_diameter: 0.0
+  bore_back_diameter: 0.0
+  key_width: 0.0
+  key_depth: 0.0
+  bolt_circle_diameter: 110
+  bolt_count: 6
+  bolt_diameter: 10
+  spinner: true
+  spinner_height: 160
+  fillet: 0.0
+  auto_diameter_fraction: 0.18
+  auto_length_fraction: 0.55
+meta:
+  application: wind
+  tsr: 7.0
+  rpm: 400
+  wind_speed_ms: 11.0
+  description: Mała turbina wiatrowa HAWT Ø2 m, 3-łopatowa.

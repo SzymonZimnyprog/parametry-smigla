@@ -1,0 +1,269 @@
+"""Interfejs wiersza poleceń (CLI) dla propgen.
+
+Przykłady::
+
+    python -m propgen presets
+    python -m propgen select --application marine --power 37 --rpm 2500 --diameter 0.33
+    python -m propgen recommend --preset ul_aircraft --priority quiet
+    python -m propgen generate --preset marine_outboard --out smiglo.step --report
+    python -m propgen generate --preset ul_aircraft --auto-blades --priority efficiency --out ul.step
+    python -m propgen generate --config moj_projekt.yaml --format both --plot
+    python -m propgen dump --preset wind_turbine_2m --out wind.yaml
+    python -m propgen airfoil --naca 2412 --out 2412.dat --plot 2412.png
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from typing import List, Optional
+
+
+def _add_overrides(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--blades", type=int, help="wymuś liczbę łopat")
+    parser.add_argument("--diameter", type=float, help="nadpisz średnicę (w jednostkach specyfikacji)")
+    parser.add_argument("--pitch", type=float, help="nadpisz skok geometryczny")
+    parser.add_argument("--hand", choices=["right", "left"], help="skrętność")
+    parser.add_argument("--units", choices=["mm", "cm", "m", "in"], help="jednostki długości")
+    parser.add_argument("--n-sections", type=int, help="liczba przekrojów (rozdzielczość)")
+    parser.add_argument("--section-points", type=int, help="punkty na przekrój")
+
+
+def _apply_overrides(spec, args) -> None:
+    if args.blades is not None:
+        spec.num_blades = args.blades
+    if args.diameter is not None:
+        spec.diameter = args.diameter
+    if args.hand:
+        spec.hand = args.hand
+    if args.units:
+        spec.units = args.units
+    if args.pitch is not None:
+        from .parameters import PitchSpec
+        spec.blade.pitch = PitchSpec(mode="geometric", pitch=args.pitch)
+    if args.n_sections is not None:
+        spec.blade.n_sections = args.n_sections
+    if args.section_points is not None:
+        spec.blade.section_points = args.section_points
+
+
+# --------------------------------------------------------------------------- #
+def cmd_presets(args) -> int:
+    from .presets import describe_presets
+
+    print(describe_presets())
+    return 0
+
+
+def cmd_select(args) -> int:
+    from .selector import select_blade_count
+
+    res = select_blade_count(
+        application=args.application,
+        power_kw=args.power,
+        rpm=args.rpm,
+        diameter_m=args.diameter,
+        max_diameter_m=args.max_diameter,
+        forward_speed_ms=args.speed,
+        thrust_n=args.thrust,
+        priority=args.priority,
+        tsr=args.tsr,
+        wind_speed_ms=args.wind_speed,
+        altitude_m=args.altitude,
+        blade_min=args.blade_min,
+        blade_max=args.blade_max,
+    )
+    print(res.summary())
+    print()
+    print(res.table())
+    return 0
+
+
+def cmd_recommend(args) -> int:
+    from .presets import recommend_blades
+
+    res = recommend_blades(args.preset, priority=args.priority)
+    print(res.summary())
+    print()
+    print(res.table())
+    return 0
+
+
+def cmd_dump(args) -> int:
+    from .presets import build_spec
+
+    spec = build_spec(args.preset)
+    if args.out:
+        spec.save(args.out)
+        print(f"Zapisano specyfikację: {args.out}")
+    else:
+        print(spec.to_yaml())
+    return 0
+
+
+def cmd_airfoil(args) -> int:
+    import numpy as np
+
+    from .airfoils import make_airfoil
+
+    if args.naca:
+        af = make_airfoil(f"naca{args.naca}")
+    elif args.name:
+        af = make_airfoil(args.name)
+    else:
+        print("Podaj --naca KOD lub --name NAZWA", file=sys.stderr)
+        return 2
+    coords = af.section(n_points=args.points, thickness_ratio=args.thickness)
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as fh:
+            fh.write(f"{af.name}\n")
+            for x, y in coords:
+                fh.write(f"{x:.6f}  {y:.6f}\n")
+        print(f"Zapisano profil: {args.out} ({len(coords)} pkt)")
+    if args.plot:
+        try:
+            import matplotlib
+            matplotlib.use("Agg")
+            import matplotlib.pyplot as plt
+            plt.figure(figsize=(8, 3))
+            plt.plot(coords[:, 0], coords[:, 1], "-")
+            plt.axis("equal"); plt.grid(True, alpha=0.3); plt.title(af.name)
+            plt.savefig(args.plot, dpi=120)
+            print(f"Zapisano wykres: {args.plot}")
+        except Exception as e:  # pragma: no cover
+            print(f"Nie udało się narysować: {e}", file=sys.stderr)
+    return 0
+
+
+def cmd_generate(args) -> int:
+    from .parameters import PropellerSpec
+    from .presets import build_spec
+    from .propeller import Propeller
+
+    if args.preset:
+        spec = build_spec(args.preset, auto_blades=args.auto_blades, priority=args.priority)
+    elif args.config:
+        spec = PropellerSpec.load(args.config)
+        if args.auto_blades:
+            print("Uwaga: --auto-blades działa tylko z --preset.", file=sys.stderr)
+    else:
+        print("Podaj --preset NAZWA lub --config PLIK", file=sys.stderr)
+        return 2
+
+    _apply_overrides(spec, args)
+
+    issues = spec.validate()
+    warns = [i for i in issues if not ("musi" in i or "niemożliwa" in i)]
+    for w in warns:
+        print(f"  ostrzeżenie: {w}", file=sys.stderr)
+
+    prop = Propeller(spec)
+    print(f"Buduję: {spec.name}  ({spec.num_blades} łopat, Ø{spec.diameter_mm:.0f} mm) ...")
+    prop.build(union=not args.no_union, verbose=args.verbose)
+
+    out = args.out or f"{spec.name}.step"
+    paths = prop.export(out, fmt=args.format)
+    for p in paths:
+        print(f"  zapisano: {p}")
+
+    if args.report:
+        print()
+        print(prop.report())
+    if args.plot:
+        png = prop.plot_blade(args.plot if isinstance(args.plot, str) else "")
+        if png:
+            print(f"  wykres łopaty: {png}")
+    if args.save_config:
+        spec.save(args.save_config)
+        print(f"  zapis specyfikacji: {args.save_config}")
+    return 0
+
+
+# --------------------------------------------------------------------------- #
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="propgen",
+        description="Parametryczny generator śmigieł STEP + dobór liczby łopat.",
+    )
+    sub = p.add_subparsers(dest="command", required=True)
+
+    # presets
+    sp = sub.add_parser("presets", help="lista gotowych rozwiązań")
+    sp.set_defaults(func=cmd_presets)
+
+    # select
+    sp = sub.add_parser("select", help="dobór liczby łopat dla zadanych warunków")
+    sp.add_argument("--application", "-a", default="generic",
+                    help="aircraft|turboprop|uav|marine|wind|fan|ducted|hovercraft|pump|generic")
+    sp.add_argument("--power", type=float, help="moc [kW]")
+    sp.add_argument("--rpm", type=float, help="obroty [obr/min]")
+    sp.add_argument("--diameter", type=float, help="średnica [m]")
+    sp.add_argument("--max-diameter", type=float, help="maks. średnica [m]")
+    sp.add_argument("--speed", type=float, default=0.0, help="prędkość lotu/postępu [m/s]")
+    sp.add_argument("--thrust", type=float, help="znany ciąg [N]")
+    sp.add_argument("--priority", default="balanced",
+                    help="balanced|efficiency|quiet|smooth|low_cost|thrust")
+    sp.add_argument("--tsr", type=float, help="wyróżnik szybkobieżności (turbiny)")
+    sp.add_argument("--wind-speed", type=float, help="prędkość wiatru [m/s] (turbiny)")
+    sp.add_argument("--altitude", type=float, default=0.0, help="wysokość [m] (gęstość ISA)")
+    sp.add_argument("--blade-min", type=int)
+    sp.add_argument("--blade-max", type=int)
+    sp.set_defaults(func=cmd_select)
+
+    # recommend (dla presetu)
+    sp = sub.add_parser("recommend", help="dobór liczby łopat dla presetu")
+    sp.add_argument("--preset", "-p", required=True)
+    sp.add_argument("--priority", default="balanced")
+    sp.set_defaults(func=cmd_recommend)
+
+    # dump
+    sp = sub.add_parser("dump", help="zrzut specyfikacji presetu (YAML)")
+    sp.add_argument("--preset", "-p", required=True)
+    sp.add_argument("--out", "-o", help="plik wyjściowy .yaml/.json")
+    sp.set_defaults(func=cmd_dump)
+
+    # airfoil
+    sp = sub.add_parser("airfoil", help="eksport/rysunek profilu")
+    sp.add_argument("--naca", help="kod NACA, np. 2412 lub 23012")
+    sp.add_argument("--name", help="nazwa wbudowanego profilu, np. clark_y")
+    sp.add_argument("--thickness", type=float, help="docelowe t/c")
+    sp.add_argument("--points", type=int, default=120)
+    sp.add_argument("--out", "-o", help="plik .dat")
+    sp.add_argument("--plot", help="plik PNG wykresu")
+    sp.set_defaults(func=cmd_airfoil)
+
+    # generate
+    sp = sub.add_parser("generate", help="generuj geometrię i eksportuj STEP/STL")
+    src = sp.add_argument_group("źródło")
+    src.add_argument("--preset", "-p", help="nazwa presetu")
+    src.add_argument("--config", "-c", help="plik specyfikacji YAML/JSON")
+    sp.add_argument("--out", "-o", help="plik wyjściowy (domyślnie <nazwa>.step)")
+    sp.add_argument("--format", "-f", default="auto",
+                    choices=["auto", "step", "stl", "both"], help="format eksportu")
+    sp.add_argument("--auto-blades", action="store_true",
+                    help="dobierz liczbę łopat selektorem (tylko --preset)")
+    sp.add_argument("--priority", default="balanced", help="priorytet doboru łopat")
+    sp.add_argument("--no-union", action="store_true",
+                    help="nie scalaj w jedną bryłę (zwróć złożenie)")
+    sp.add_argument("--report", action="store_true", help="wypisz raport geometrii")
+    sp.add_argument("--plot", nargs="?", const=True, help="zapisz wykres łopaty (PNG)")
+    sp.add_argument("--save-config", help="zapisz użytą specyfikację do pliku")
+    sp.add_argument("--verbose", "-v", action="store_true")
+    _add_overrides(sp)
+    sp.set_defaults(func=cmd_generate)
+
+    return p
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        return args.func(args)
+    except (KeyError, ValueError, FileNotFoundError, ImportError) as e:
+        print(f"Błąd: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":  # pragma: no cover
+    sys.exit(main())

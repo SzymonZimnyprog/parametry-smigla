@@ -1,0 +1,12 @@
+# Rdzeń generatora geometrii (STEP/STL)
+cadquery>=2.4
+numpy>=1.23
+
+# Konfiguracja (YAML)
+PyYAML>=6.0
+
+# Opcjonalne, ale zalecane:
+#  - scipy: gładkie rozkłady (spline PCHIP); bez niego fallback do interpolacji liniowej
+#  - matplotlib: wykresy profili, obrysu łopaty i rozkładów
+scipy>=1.9
+matplotlib>=3.5

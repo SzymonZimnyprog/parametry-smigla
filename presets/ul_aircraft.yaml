@@ -1,0 +1,75 @@
+name: ul_aircraft
+num_blades: 3
+diameter: 1700.0
+units: mm
+hand: right
+blade:
+  airfoil:
+    kind: clark_y
+    code: '2412'
+    t: 0.12
+    path: ''
+    name: ''
+  airfoil_tip:
+    kind: naca4
+    code: '4409'
+    t: 0.12
+    path: ''
+    name: ''
+  chord:
+    kind: spline
+    points:
+    - - 0.0
+      - 90
+    - - 0.35
+      - 150
+    - - 0.7
+      - 130
+    - - 1.0
+      - 45
+  pitch:
+    mode: geometric
+    pitch: 1100.0
+    pitch_dist: null
+    beta_dist: null
+  thickness:
+    kind: spline
+    points:
+    - - 0.0
+      - 0.22
+    - - 0.5
+      - 0.12
+    - - 1.0
+      - 0.08
+  rake: 0.0
+  skew: 0.0
+  root_radius: null
+  n_sections: 26
+  section_points: 130
+  stack_fraction: 0.33
+  tip_chord_frac: 0.08
+  root_blend: 1.25
+  auto_chord_fraction: 0.16
+hub:
+  diameter: 130
+  length: 70
+  bore_diameter: 0
+  bore_type: plain
+  bore_front_diameter: 0.0
+  bore_back_diameter: 0.0
+  key_width: 0.0
+  key_depth: 0.0
+  bolt_circle_diameter: 75
+  bolt_count: 6
+  bolt_diameter: 8
+  spinner: true
+  spinner_height: 140
+  fillet: 0.0
+  auto_diameter_fraction: 0.18
+  auto_length_fraction: 0.55
+meta:
+  application: aircraft
+  power_kw: 75
+  rpm: 2700
+  forward_speed_ms: 50.0
+  description: Śmigło ultralekkiego/UL ~1.7 m (np. Rotax 912).
